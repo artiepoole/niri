@@ -604,8 +604,14 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             return self.compute_new_view_offset_fit(target_x, col_x, width, mode);
         }
 
-        // Account for gaps when left-aligning
-        -self.working_area.loc.x - self.options.layout.gaps
+        let (area, padding) = if mode.is_maximized() {
+            (self.parent_area, 0.)
+        } else {
+            (self.working_area, self.options.layout.gaps)
+        };
+
+        // Account for gaps when left-aligning.
+        -area.loc.x - padding
     }
 
     fn compute_new_view_offset_right_aligned(
@@ -619,14 +625,15 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             return self.compute_new_view_offset_fit(target_x, col_x, width, mode);
         }
 
-        // Columns wider than the view are left-aligned (the fit code can deal with that).
-        if self.working_area.size.w <= width {
-            return self.compute_new_view_offset_fit(target_x, col_x, width, mode);
-        }
+        let (area, padding) = if mode.is_maximized() {
+            (self.parent_area, 0.)
+        } else {
+            (self.working_area, self.options.layout.gaps)
+        };
 
-        // Account for gaps when right-aligning (similar to how they're handled in other calculations)
-        let available_width = self.working_area.size.w - self.options.layout.gaps;
-        -(available_width - width) - self.working_area.loc.x
+        // Account for gaps when right-aligning.
+        let available_width = area.size.w - padding;
+        -(available_width - width) - area.loc.x
     }
 
     fn compute_new_view_offset_for_column_fit(&self, target_x: Option<f64>, idx: usize) -> f64 {
