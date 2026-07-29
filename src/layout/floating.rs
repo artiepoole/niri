@@ -1056,8 +1056,7 @@ impl<W: LayoutElement> FloatingSpace<W> {
         };
         let idx = self.idx_of(&id).unwrap();
 
-        let effective_area = self.compute_effective_area_for_alignment(WindowAlignment::Center);
-        let new_pos = center_preferring_top_left_in_area(effective_area, self.data[idx].size);
+        let new_pos = center_preferring_top_left_in_area(self.working_area, self.data[idx].size);
         self.move_to(idx, new_pos, true);
     }
 
