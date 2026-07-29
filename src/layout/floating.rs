@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use niri_config::utils::MergeWith as _;
 use niri_config::{PresetSize, RelativeTo};
-use niri_ipc::{PositionChange, SizeChange, WindowLayout};
+use niri_ipc::{HorizontalAlignment, PositionChange, SizeChange, WindowLayout};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Logical, Point, Rectangle, Scale, Serial, Size};
 
@@ -23,20 +23,12 @@ use crate::render_helpers::RenderCtx;
 use crate::utils::transaction::TransactionBlocker;
 use crate::utils::{
     center_preferring_top_left_in_area, clamp_preferring_top_left_in_area, ensure_min_max_size,
-    ensure_min_max_size_maybe_zero, left_align_preferring_top_left_in_area,
-    right_align_preferring_top_left_in_area, ResizeEdge,
+    ensure_min_max_size_maybe_zero, ResizeEdge,
 };
 use crate::window::ResolvedWindowRules;
 
 /// By how many logical pixels the directional move commands move floating windows.
 pub const DIRECTIONAL_MOVE_PX: f64 = 50.;
-
-#[derive(Debug, Clone, Copy)]
-enum WindowAlignment {
-    Left,
-    Center,
-    Right,
-}
 
 /// Space for floating windows.
 #[derive(Debug)]
@@ -1010,46 +1002,6 @@ impl<W: LayoutElement> FloatingSpace<W> {
         self.move_to(idx, pos, animate);
     }
 
-    fn compute_effective_area_for_alignment(
-        &self,
-        alignment: WindowAlignment,
-    ) -> Rectangle<f64, Logical> {
-        let mut effective_area = self.working_area;
-
-        // Apply struts to shrink the working area
-        effective_area.size.w = f64::max(
-            0.,
-            effective_area.size.w - self.options.layout.struts.left.0 - self.options.layout.struts.right.0,
-        );
-        effective_area.loc.x += self.options.layout.struts.left.0;
-        effective_area.size.h = f64::max(
-            0.,
-            effective_area.size.h - self.options.layout.struts.top.0 - self.options.layout.struts.bottom.0,
-        );
-        effective_area.loc.y += self.options.layout.struts.top.0;
-
-        // Apply gaps based on alignment type
-        match alignment {
-            WindowAlignment::Left => {
-                effective_area.size.w = f64::max(0., effective_area.size.w - self.options.layout.gaps);
-                effective_area.loc.x += self.options.layout.gaps;
-            }
-            WindowAlignment::Center => {
-                effective_area.size.w =
-                    f64::max(0., effective_area.size.w - 2.0 * self.options.layout.gaps);
-                effective_area.size.h =
-                    f64::max(0., effective_area.size.h - 2.0 * self.options.layout.gaps);
-                effective_area.loc.x += self.options.layout.gaps;
-                effective_area.loc.y += self.options.layout.gaps;
-            }
-            WindowAlignment::Right => {
-                effective_area.size.w = f64::max(0., effective_area.size.w - self.options.layout.gaps);
-            }
-        }
-
-        effective_area
-    }
-
     pub fn center_window(&mut self, id: Option<&W::Id>) {
         let Some(id) = id.or(self.active_window_id.as_ref()).cloned() else {
             return;
@@ -1060,26 +1012,29 @@ impl<W: LayoutElement> FloatingSpace<W> {
         self.move_to(idx, new_pos, true);
     }
 
-    pub fn left_align_window(&mut self, id: Option<&W::Id>) {
+    /// Aligns a window horizontally within the working area without affecting vertical position.
+    pub fn align_window_horizontally(
+        &mut self,
+        id: Option<&W::Id>,
+        horizontal: HorizontalAlignment,
+    ) {
         let Some(id) = id.or(self.active_window_id.as_ref()).cloned() else {
             return;
         };
         let idx = self.idx_of(&id).unwrap();
 
-        let effective_area = self.compute_effective_area_for_alignment(WindowAlignment::Left);
-        let new_pos = left_align_preferring_top_left_in_area(effective_area, self.data[idx].size);
-        self.move_to(idx, new_pos, true);
-    }
+        let area = self.working_area;
+        let gaps = self.options.layout.gaps;
+        let width = self.data[idx].size.w;
 
-    pub fn right_align_window(&mut self, id: Option<&W::Id>) {
-        let Some(id) = id.or(self.active_window_id.as_ref()).cloned() else {
-            return;
+        let x = match horizontal {
+            HorizontalAlignment::Left => area.loc.x + gaps,
+            HorizontalAlignment::Center => area.loc.x + (area.size.w - width) / 2.,
+            HorizontalAlignment::Right => area.loc.x + area.size.w - gaps - width,
         };
-        let idx = self.idx_of(&id).unwrap();
 
-        let effective_area = self.compute_effective_area_for_alignment(WindowAlignment::Right);
-        let new_pos = right_align_preferring_top_left_in_area(effective_area, self.data[idx].size);
-        self.move_to(idx, new_pos, true);
+        let y = self.data[idx].logical_pos.y;
+        self.move_to(idx, Point::new(x, y), true);
     }
 
     pub fn descendants_added(&mut self, id: &W::Id) -> bool {
