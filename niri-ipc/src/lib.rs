@@ -468,41 +468,30 @@ pub enum Action {
         #[cfg_attr(feature = "clap", arg(long))]
         id: Option<u64>,
     },
-    /// Align a window to the left edge of the screen.
+    /// Align a window to either edge of the screen, or center.
     #[cfg_attr(
         feature = "clap",
-        clap(about = "Align the focused window to the left edge of the screen")
+        clap(about = "Set the desired alignment for the focussed window")
     )]
-    AlignWindowLeft {
+    AlignWindow {
         /// Id of the window to align.
         ///
         /// If `None`, uses the focused window.
         #[cfg_attr(feature = "clap", arg(long))]
         id: Option<u64>,
+        /// Desired horizontal alignment
+        #[cfg_attr(feature = "clap", arg(long))]
+        horizontal: HorizontalAlignment,
     },
-    /// Align a window to the center of the screen.
+    /// Align a column to either edge of the screen, or center.
     #[cfg_attr(
         feature = "clap",
-        clap(about = "Align the focused window to the center of the screen")
+        clap(about = "Set the desired alignment for the focussed column")
     )]
-    AlignWindowCenter {
-        /// Id of the window to align.
-        ///
-        /// If `None`, uses the focused window.
+    AlignColumn {
+        /// Desired horizontal alignment
         #[cfg_attr(feature = "clap", arg(long))]
-        id: Option<u64>,
-    },
-    /// Align a window to the right edge of the screen.
-    #[cfg_attr(
-        feature = "clap",
-        clap(about = "Align the focused window to the right edge of the screen")
-    )]
-    AlignWindowRight {
-        /// Id of the window to align.
-        ///
-        /// If `None`, uses the focused window.
-        #[cfg_attr(feature = "clap", arg(long))]
-        id: Option<u64>,
+        horizontal: HorizontalAlignment,
     },
     /// Center all fully visible columns on the screen.
     CenterVisibleColumns {},
@@ -1031,6 +1020,17 @@ pub enum LayoutSwitchTarget {
     Prev,
     /// The specific layout by index.
     Index(u8),
+}
+
+/// How to horizontally align a window or column
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HorizontalAlignment{
+    /// Align center of the window to center of the working area
+    Center,
+    /// Align left edge of the window to left edge of the working area
+    Left,
+    /// Align right edge of the window to right edge of the working area
+    Right,
 }
 
 /// How windows display in a column.
@@ -1901,6 +1901,19 @@ impl FromStr for LayoutSwitchTarget {
                 Ok(layout) => Ok(Self::Index(layout)),
                 _ => Err(r#"invalid layout action, can be "next", "prev" or a layout index"#),
             },
+        }
+    }
+}
+
+impl FromStr for HorizontalAlignment {
+    type Err = &'static str;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "left" => Ok(Self::Left),
+            "center" => Ok(Self::Center),
+            "right" => Ok(Self::Right),
+            _ => Err(r#"invalid Horizontal Alignment, can be "left", "right" or "center""#),
         }
     }
 }
