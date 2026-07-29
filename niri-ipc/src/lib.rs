@@ -481,7 +481,10 @@ pub enum Action {
         id: Option<u64>,
         /// Desired horizontal alignment
         #[cfg_attr(feature = "clap", arg(long))]
-        horizontal: HorizontalAlignment,
+        horizontal: Option<HorizontalAlignment>,
+        /// Desired vertical alignment
+        #[cfg_attr(feature = "clap", arg(long))]
+        vertical: Option<VerticalAlignment>,
     },
     /// Align a column to either edge of the screen, or center.
     #[cfg_attr(
@@ -1031,6 +1034,17 @@ pub enum HorizontalAlignment{
     Left,
     /// Align right edge of the window to right edge of the working area
     Right,
+}
+
+/// How to horizontally align a window or column
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerticalAlignment{
+    /// Align center of the window to center of the working area
+    Center,
+    /// Align top edge of the window to top edge of the working area
+    Top,
+    /// Align bottom edge of the window to bottom edge of the working area
+    Bottom,
 }
 
 /// How windows display in a column.
@@ -1914,6 +1928,19 @@ impl FromStr for HorizontalAlignment {
             "center" => Ok(Self::Center),
             "right" => Ok(Self::Right),
             _ => Err(r#"invalid Horizontal Alignment, can be "left", "right" or "center""#),
+        }
+    }
+}
+
+impl FromStr for VerticalAlignment {
+    type Err = &'static str;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "top" => Ok(Self::Top),
+            "center" => Ok(Self::Center),
+            "bottom" => Ok(Self::Bottom),
+            _ => Err(r#"invalid Horizontal Alignment, can be "top", "center" or "bottom""#),
         }
     }
 }
