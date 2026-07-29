@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use niri_config::utils::MergeWith as _;
 use niri_config::{CenterFocusedColumn, PresetSize, Struts};
-use niri_ipc::{ColumnDisplay, SizeChange, WindowLayout};
+use niri_ipc::{ColumnDisplay, HorizontalAlignment, SizeChange, WindowLayout};
 use ordered_float::NotNan;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Logical, Point, Rectangle, Scale, Serial, Size};
@@ -63,6 +63,15 @@ pub struct ScrollingSpace<W: LayoutElement> {
     ///
     /// The value is the view offset that the previous column had before, to restore it.
     activate_prev_column_on_removal: Option<f64>,
+
+    /// Overrides default alignment with how to align a column on a given display.
+    ///
+    /// This is overridden by:
+    /// - new align_column actions
+    /// - center-window actions
+    /// - view scroll gestures
+    /// - interactive resizing
+    alignment_override: Option<HorizontalAlignment>,
 
     /// View offset to restore after unfullscreening or unmaximizing.
     view_offset_to_restore: Option<f64>,
@@ -299,6 +308,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             interactive_resize: None,
             view_offset: ViewOffset::Static(0.),
             activate_prev_column_on_removal: None,
+            alignment_override: None,
             view_offset_to_restore: None,
             closing_windows: Vec::new(),
             view_size,
@@ -593,12 +603,13 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         -(area.size.w - width) / 2. - area.loc.x
     }
 
-    fn compute_new_view_offset_left_aligned(
+    fn compute_new_view_offset_aligned(
         &self,
         target_x: Option<f64>,
         col_x: f64,
         width: f64,
         mode: SizingMode,
+        alignment: HorizontalAlignment,
     ) -> f64 {
         if mode.is_fullscreen() {
             return self.compute_new_view_offset_fit(target_x, col_x, width, mode);
@@ -610,30 +621,17 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             (self.working_area, self.options.layout.gaps)
         };
 
-        // Account for gaps when left-aligning.
-        -area.loc.x - padding
-    }
-
-    fn compute_new_view_offset_right_aligned(
-        &self,
-        target_x: Option<f64>,
-        col_x: f64,
-        width: f64,
-        mode: SizingMode,
-    ) -> f64 {
-        if mode.is_fullscreen() {
-            return self.compute_new_view_offset_fit(target_x, col_x, width, mode);
+        match alignment {
+            HorizontalAlignment::Left => {
+                -area.loc.x - padding
+            }
+            HorizontalAlignment::Center => {
+                -(area.size.w - width) / 2. - area.loc.x
+            }
+            HorizontalAlignment::Right => {
+                -(area.size.w - width) - area.loc.x + padding
+            }
         }
-
-        let (area, padding) = if mode.is_maximized() {
-            (self.parent_area, 0.)
-        } else {
-            (self.working_area, self.options.layout.gaps)
-        };
-
-        // Account for gaps when right-aligning.
-        let available_width = area.size.w - padding;
-        -(available_width - width) - area.loc.x
     }
 
     fn compute_new_view_offset_for_column_fit(&self, target_x: Option<f64>, idx: usize) -> f64 {
@@ -660,40 +658,40 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         )
     }
 
-    fn compute_new_view_offset_for_column_left_aligned(
+    fn compute_new_view_offset_for_column_aligned(
         &self,
         target_x: Option<f64>,
         idx: usize,
+        alignment: HorizontalAlignment,
     ) -> f64 {
         let col = &self.columns[idx];
-        self.compute_new_view_offset_left_aligned(
+        self.compute_new_view_offset_aligned(
             target_x,
             self.column_x(idx),
             col.width(),
             col.sizing_mode(),
+            alignment,
         )
     }
 
-    fn compute_new_view_offset_for_column_right_aligned(
-        &self,
-        target_x: Option<f64>,
-        idx: usize,
-    ) -> f64 {
-        let col = &self.columns[idx];
-        self.compute_new_view_offset_right_aligned(
-            target_x,
-            self.column_x(idx),
-            col.width(),
-            col.sizing_mode(),
-        )
-    }
 
+    // TODO(artiepoole): at the top, if self.alignment_override is Some(a) and
+    // idx == self.active_column_idx, return
+    // compute_new_view_offset_for_column_aligned(target_x, idx, a). This makes every re-fit
+    // (commits, resizes, config reloads) re-apply the user's alignment instead of fighting it.
     fn compute_new_view_offset_for_column(
         &self,
         target_x: Option<f64>,
         idx: usize,
         prev_idx: Option<usize>,
     ) -> f64 {
+        // override alignment if applied
+        if let Some(horizontal) = self.alignment_override {
+            if idx == self.active_column_idx {
+                return self.compute_new_view_offset_for_column_aligned(target_x, idx, horizontal);
+            }
+        }
+
         if self.is_centering_focused_column() {
             return self.compute_new_view_offset_for_column_centered(target_x, idx);
         }
@@ -812,23 +810,14 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         self.animate_view_offset_with_config(idx, new_view_offset, config);
     }
 
-    fn animate_view_offset_to_column_left_aligned(
+    fn animate_view_offset_to_column_aligned(
         &mut self,
         target_x: Option<f64>,
         idx: usize,
         config: niri_config::Animation,
+        alignment: HorizontalAlignment,
     ) {
-        let new_view_offset = self.compute_new_view_offset_for_column_left_aligned(target_x, idx);
-        self.animate_view_offset_with_config(idx, new_view_offset, config);
-    }
-
-    fn animate_view_offset_to_column_right_aligned(
-        &mut self,
-        target_x: Option<f64>,
-        idx: usize,
-        config: niri_config::Animation,
-    ) {
-        let new_view_offset = self.compute_new_view_offset_for_column_right_aligned(target_x, idx);
+        let new_view_offset = self.compute_new_view_offset_for_column_aligned(target_x, idx, alignment);
         self.animate_view_offset_with_config(idx, new_view_offset, config);
     }
 
@@ -858,6 +847,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
     }
 
     fn activate_column(&mut self, idx: usize) {
+        self.alignment_override = None;
         self.activate_column_with_anim_config(
             idx,
             self.options.animations.horizontal_view_movement.0,
@@ -1581,15 +1571,15 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             } else {
                 self.data[col_idx].width
                     - col
-                        .data
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(idx, data)| {
-                            (idx != tile_idx).then_some(NotNan::new(data.size.w).unwrap())
-                        })
-                        .max()
-                        .map(NotNan::into_inner)
-                        .unwrap()
+                    .data
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, data)| {
+                        (idx != tile_idx).then_some(NotNan::new(data.size.w).unwrap())
+                    })
+                    .max()
+                    .map(NotNan::into_inner)
+                    .unwrap()
             };
             tile_pos.x -= offset;
         }
@@ -2292,6 +2282,11 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             return;
         }
 
+        // NOTE TO MAINTAINER: if we choose to replace this code path with the sticky option,
+        // we can just change the code to set
+        // `self.alignment_override = HorizontalAlignment::Center`
+        self.alignment_override = None;
+
         self.animate_view_offset_to_column_centered(
             None,
             self.active_column_idx,
@@ -2302,35 +2297,27 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         cancel_resize_for_column(&mut self.interactive_resize, col);
     }
 
-    pub fn left_align_column(&mut self) {
+    // TODO(artiepoole): replace all four align fns with `align_column(alignment)` (sets
+    // self.alignment_override = Some(alignment), then animates) and
+    // `align_window(window, alignment)` (active-column check, delegates). Route align-center
+    // here too -- it must NOT go through center_column, which keeps the wide-column fallback
+    // for back-compat.
+    pub fn align_column(&mut self, alignment: HorizontalAlignment) {
         if self.columns.is_empty() {
             return;
         }
-
-        self.animate_view_offset_to_column_left_aligned(
+        self.alignment_override = Some(alignment);
+        self.animate_view_offset_to_column_aligned(
             None,
             self.active_column_idx,
             self.options.animations.horizontal_view_movement.0,
+            alignment
         );
 
         let col = &mut self.columns[self.active_column_idx];
         cancel_resize_for_column(&mut self.interactive_resize, col);
     }
 
-    pub fn right_align_column(&mut self) {
-        if self.columns.is_empty() {
-            return;
-        }
-
-        self.animate_view_offset_to_column_right_aligned(
-            None,
-            self.active_column_idx,
-            self.options.animations.horizontal_view_movement.0,
-        );
-
-        let col = &mut self.columns[self.active_column_idx];
-        cancel_resize_for_column(&mut self.interactive_resize, col);
-    }
 
     pub fn center_window(&mut self, window: Option<&W::Id>) {
         if self.columns.is_empty() {
@@ -2354,7 +2341,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         self.center_column();
     }
 
-    pub fn left_align_window(&mut self, window: Option<&W::Id>) {
+    pub fn align_window(&mut self, window: Option<&W::Id>, alignment: HorizontalAlignment) {
         if self.columns.is_empty() {
             return;
         }
@@ -2368,35 +2355,15 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             self.active_column_idx
         };
 
-        // We can reasonably left-align only the active column.
+        // only align the active column
         if col_idx != self.active_column_idx {
             return;
         }
 
-        self.left_align_column();
+        self.align_column(alignment);
     }
 
-    pub fn right_align_window(&mut self, window: Option<&W::Id>) {
-        if self.columns.is_empty() {
-            return;
-        }
 
-        let col_idx = if let Some(window) = window {
-            self.columns
-                .iter()
-                .position(|col| col.contains(window))
-                .unwrap()
-        } else {
-            self.active_column_idx
-        };
-
-        // We can reasonably right-align only the active column.
-        if col_idx != self.active_column_idx {
-            return;
-        }
-
-        self.right_align_column();
-    }
 
     pub fn center_visible_columns(&mut self) {
         if self.columns.is_empty() {
@@ -3183,6 +3150,8 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             return;
         }
 
+        self.alignment_override = None;
+
         let gesture = ViewGesture {
             current_view_offset: self.view_offset.current(),
             animation: None,
@@ -3205,6 +3174,8 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             // Already active.
             return;
         }
+
+        self.alignment_override = None;
 
         let gesture = ViewGesture {
             current_view_offset: self.view_offset.current(),
@@ -3707,6 +3678,9 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             original_window_size,
             data: InteractiveResizeData { edges },
         };
+
+        self.alignment_override = None;
+
         self.interactive_resize = Some(resize);
 
         self.view_offset.stop_anim_and_gesture();
