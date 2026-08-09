@@ -1030,7 +1030,7 @@ pub enum LayoutSwitchTarget {
 
 /// How to horizontally align a window or column
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HorizontalAlignment{
+pub enum HorizontalAlignment {
     /// Align center of the window to center of the working area
     Center,
     /// Align left edge of the window to left edge of the working area
@@ -1041,7 +1041,7 @@ pub enum HorizontalAlignment{
 
 /// How to vertically align a window or column
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VerticalAlignment{
+pub enum VerticalAlignment {
     /// Align center of the window to center of the working area
     Center,
     /// Align top edge of the window to top edge of the working area

@@ -1168,16 +1168,13 @@ impl<W: LayoutElement> Workspace<W> {
             self.scrolling.center_window(id);
         }
     }
-    
-    pub fn align_column(
-        &mut self,
-        horizontal: Option<HorizontalAlignment>,
-    ) {
+
+    pub fn align_column(&mut self, horizontal: Option<HorizontalAlignment>) {
         if !self.floating_is_active.get() {
             self.scrolling.align_column(horizontal);
         }
     }
-    
+
     pub fn align_window(
         &mut self,
         id: Option<&W::Id>,
