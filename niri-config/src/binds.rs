@@ -213,7 +213,7 @@ pub enum Action {
     CenterWindow,
     #[knuffel(skip)]
     CenterWindowById(u64),
-    AlignColumn(#[knuffel(property(name = "horizontal"), str)] HorizontalAlignment),
+    AlignColumn(#[knuffel(property(name = "horizontal"), str)] Option<HorizontalAlignment>),
     // bare `align-window` parses and means "reset this column's alignment".
     AlignWindow(
         #[knuffel(property(name = "horizontal"), str)] Option<HorizontalAlignment>,

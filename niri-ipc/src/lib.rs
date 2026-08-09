@@ -489,15 +489,15 @@ pub enum Action {
         #[cfg_attr(feature = "clap", arg(long))]
         vertical: Option<VerticalAlignment>,
     },
-    /// Align a column to either edge of the screen, or center.
+    /// Align a column to either edge of the screen, or center. `None` resets alignment.
     #[cfg_attr(
         feature = "clap",
         clap(about = "Set the desired alignment for the focussed column")
     )]
     AlignColumn {
-        /// Desired horizontal alignment
+        /// Desired horizontal alignment.
         #[cfg_attr(feature = "clap", arg(long))]
-        horizontal: HorizontalAlignment,
+        horizontal: Option<HorizontalAlignment>,
     },
     /// Center all fully visible columns on the screen.
     CenterVisibleColumns {},
