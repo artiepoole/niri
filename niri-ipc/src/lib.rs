@@ -468,7 +468,10 @@ pub enum Action {
         #[cfg_attr(feature = "clap", arg(long))]
         id: Option<u64>,
     },
-    /// Align a window to either edge of the screen, or center.
+    /// Align a window to an edge of the screen, or center it.
+    ///
+    /// If neither `horizontal` nor `vertical` is given, resets the column's alignment to
+    /// the default behavior.
     #[cfg_attr(
         feature = "clap",
         clap(about = "Set the desired alignment for the focussed window")
@@ -1036,7 +1039,7 @@ pub enum HorizontalAlignment{
     Right,
 }
 
-/// How to horizontally align a window or column
+/// How to vertically align a window or column
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerticalAlignment{
     /// Align center of the window to center of the working area
