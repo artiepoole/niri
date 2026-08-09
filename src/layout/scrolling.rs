@@ -64,14 +64,6 @@ pub struct ScrollingSpace<W: LayoutElement> {
     /// The value is the view offset that the previous column had before, to restore it.
     activate_prev_column_on_removal: Option<f64>,
 
-    /// Overrides default alignment with how to align a column on a given display.
-    ///
-    /// This is overridden by:
-    /// - new align_column actions
-    /// - center-window actions
-    /// - view scroll gestures
-    /// - interactive resizing
-    alignment_override: Option<HorizontalAlignment>,
 
     /// View offset to restore after unfullscreening or unmaximizing.
     view_offset_to_restore: Option<f64>,
@@ -116,6 +108,8 @@ niri_render_elements! {
 struct ColumnData {
     /// Cached actual column width.
     width: f64,
+    /// Current preferred alignment. None -> left as default
+    alignment: Option<HorizontalAlignment>,
 }
 
 #[derive(Debug)]
@@ -308,7 +302,6 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             interactive_resize: None,
             view_offset: ViewOffset::Static(0.),
             activate_prev_column_on_removal: None,
-            alignment_override: None,
             view_offset_to_restore: None,
             closing_windows: Vec::new(),
             view_size,
@@ -675,19 +668,14 @@ impl<W: LayoutElement> ScrollingSpace<W> {
     }
 
 
-    // TODO(artiepoole): at the top, if self.alignment_override is Some(a) and
-    // idx == self.active_column_idx, return
-    // compute_new_view_offset_for_column_aligned(target_x, idx, a). This makes every re-fit
-    // (commits, resizes, config reloads) re-apply the user's alignment instead of fighting it.
     fn compute_new_view_offset_for_column(
         &self,
         target_x: Option<f64>,
         idx: usize,
         prev_idx: Option<usize>,
     ) -> f64 {
-        // override alignment if applied
-        if let Some(horizontal) = self.alignment_override {
-            if idx == self.active_column_idx {
+        if idx == self.active_column_idx {
+            if let Some(horizontal) = self.data[idx].alignment {
                 return self.compute_new_view_offset_for_column_aligned(target_x, idx, horizontal);
             }
         }
@@ -847,7 +835,6 @@ impl<W: LayoutElement> ScrollingSpace<W> {
     }
 
     fn activate_column(&mut self, idx: usize) {
-        self.alignment_override = None;
         self.activate_column_with_anim_config(
             idx,
             self.options.animations.horizontal_view_movement.0,
@@ -885,7 +872,6 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         }
 
         let x = pos.x + self.view_pos();
-
         // Aim for the center of the gap.
         let x = x + self.options.layout.gaps / 2.;
         let y = pos.y + self.options.layout.gaps / 2.;
@@ -2285,7 +2271,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         // NOTE TO MAINTAINER: if we choose to replace this code path with the sticky option,
         // we can just change the code to set
         // `self.alignment_override = HorizontalAlignment::Center`
-        self.alignment_override = None;
+        self.data[self.active_column_idx].alignment = None;
 
         self.animate_view_offset_to_column_centered(
             None,
@@ -2297,16 +2283,11 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         cancel_resize_for_column(&mut self.interactive_resize, col);
     }
 
-    // TODO(artiepoole): replace all four align fns with `align_column(alignment)` (sets
-    // self.alignment_override = Some(alignment), then animates) and
-    // `align_window(window, alignment)` (active-column check, delegates). Route align-center
-    // here too -- it must NOT go through center_column, which keeps the wide-column fallback
-    // for back-compat.
     pub fn align_column(&mut self, alignment: HorizontalAlignment) {
         if self.columns.is_empty() {
             return;
         }
-        self.alignment_override = Some(alignment);
+        self.data[self.active_column_idx].alignment = Some(alignment);
         self.animate_view_offset_to_column_aligned(
             None,
             self.active_column_idx,
@@ -2438,7 +2419,7 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         let mut x = 0.;
 
         // Chain with a dummy value to be able to get one past all columns' X.
-        let dummy = ColumnData { width: 0. };
+        let dummy = ColumnData { width: 0., alignment: None };
         let data = data.chain(iter::once(dummy));
 
         data.map(move |data| {
@@ -3150,8 +3131,6 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             return;
         }
 
-        self.alignment_override = None;
-
         let gesture = ViewGesture {
             current_view_offset: self.view_offset.current(),
             animation: None,
@@ -3174,8 +3153,6 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             // Already active.
             return;
         }
-
-        self.alignment_override = None;
 
         let gesture = ViewGesture {
             current_view_offset: self.view_offset.current(),
@@ -3679,7 +3656,12 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             data: InteractiveResizeData { edges },
         };
 
-        self.alignment_override = None;
+        let col_idx = self
+            .columns
+            .iter()
+            .position(|col| col.contains(&resize.window))
+            .unwrap();
+        self.data[col_idx].alignment = None;
 
         self.interactive_resize = Some(resize);
 
@@ -4018,7 +4000,7 @@ impl ViewGesture {
 
 impl ColumnData {
     pub fn new<W: LayoutElement>(column: &Column<W>) -> Self {
-        let mut rv = Self { width: 0. };
+        let mut rv = Self { width: 0. , alignment: None};
         rv.update(column);
         rv
     }
