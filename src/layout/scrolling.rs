@@ -632,13 +632,19 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         }
 
         if self.is_centering_focused_column() {
-            return self.compute_new_view_offset_for_column_aligned(target_x, idx, HorizontalAlignment::Center);
+            return self.compute_new_view_offset_for_column_aligned(
+                target_x,
+                idx,
+                HorizontalAlignment::Center,
+            );
         }
 
         match self.options.layout.center_focused_column {
-            CenterFocusedColumn::Always => {
-                self.compute_new_view_offset_for_column_aligned(target_x, idx, HorizontalAlignment::Center)
-            }
+            CenterFocusedColumn::Always => self.compute_new_view_offset_for_column_aligned(
+                target_x,
+                idx,
+                HorizontalAlignment::Center,
+            ),
             CenterFocusedColumn::OnOverflow => {
                 let Some(prev_idx) = prev_idx else {
                     return self.compute_new_view_offset_for_column_fit(target_x, idx);
@@ -676,7 +682,11 @@ impl<W: LayoutElement> ScrollingSpace<W> {
                 if total_width <= self.working_area.size.w {
                     self.compute_new_view_offset_for_column_fit(target_x, idx)
                 } else {
-                    self.compute_new_view_offset_for_column_centered(target_x, idx)
+                    self.compute_new_view_offset_for_column_aligned(
+                        target_x,
+                        idx,
+                        HorizontalAlignment::Center,
+                    )
                 }
             }
             CenterFocusedColumn::Never => {
@@ -2257,12 +2267,11 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         horizontal: Option<HorizontalAlignment>,
         vertical: Option<VerticalAlignment>,
     ) {
-
         if self.columns.is_empty() {
             return;
         }
 
-        if vertical.is_some() && horizontal.is_none()  {
+        if vertical.is_some() && horizontal.is_none() {
             // The user seems to be trying to change the vertical alignment without resetting
             // horizontal
             return;
