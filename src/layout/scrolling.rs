@@ -64,7 +64,6 @@ pub struct ScrollingSpace<W: LayoutElement> {
     /// The value is the view offset that the previous column had before, to restore it.
     activate_prev_column_on_removal: Option<f64>,
 
-
     /// View offset to restore after unfullscreening or unmaximizing.
     view_offset_to_restore: Option<f64>,
 
@@ -674,10 +673,8 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         idx: usize,
         prev_idx: Option<usize>,
     ) -> f64 {
-        if idx == self.active_column_idx {
-            if let Some(horizontal) = self.data[idx].alignment {
-                return self.compute_new_view_offset_for_column_aligned(target_x, idx, horizontal);
-            }
+        if let Some(horizontal) = self.data[idx].alignment {
+            return self.compute_new_view_offset_for_column_aligned(target_x, idx, horizontal);
         }
 
         if self.is_centering_focused_column() {
