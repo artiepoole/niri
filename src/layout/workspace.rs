@@ -1180,12 +1180,7 @@ impl<W: LayoutElement> Workspace<W> {
         }) {
             self.floating.align_window(id, horizontal, vertical);
         } else {
-            // vertical dropped because columns are full height.
-            // If horizontal is None (e.g. user aligned to "top")
-            // then this simply does nothing.
-            if let Some(horizontal) = horizontal {
-                self.scrolling.align_window(id, horizontal);
-            }
+            self.scrolling.align_window(id, horizontal, vertical);
         }
     }
 
