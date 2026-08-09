@@ -1662,6 +1662,11 @@ impl State {
                     self.niri.queue_redraw_all();
                 }
             }
+            Action::AlignColumn(horizontal) => {
+                self.niri.layout.align_column(Some(horizontal));
+                // FIXME: granular (added by artiepoole)
+                self.niri.queue_redraw_all();
+            }
             Action::AlignWindow(horizontal, vertical) => {
                 self.niri.layout.align_window(None, horizontal, vertical);
                 // FIXME: granular
@@ -1671,7 +1676,7 @@ impl State {
                 let window = self.niri.layout.windows().find(|(_, m)| m.id().get() == id);
                 let window = window.map(|(_, m)| m.window.clone());
                 if let Some(window) = window {
-                    self.niri.layout.align_window(id, horizontal, vertical);
+                    self.niri.layout.align_window(Some(&window), horizontal, vertical);
                     // FIXME: granular
                     self.niri.queue_redraw_all();
                 }

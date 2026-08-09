@@ -2267,6 +2267,13 @@ impl<W: LayoutElement> Layout<W> {
         workspace.center_window(id);
     }
 
+    pub fn align_column(&mut self, horizontal: Option<HorizontalAlignment>) {
+        let Some(workspace) = self.active_workspace_mut() else {
+            return;
+        };
+        workspace.align_column(horizontal)
+    }
+
     pub fn align_window(
         &mut self,
         id: Option<&W::Id>,
